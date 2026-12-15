@@ -74,7 +74,7 @@ const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\
 // non-ctx MCP result reaches the replace path. PreToolUse keeps the narrow matcher (no extra hook spawn).
 export function buildMatcher(row: AdapterRow, event?: string): string {
   const names = Object.values(row.nativeTools).flat();
-  const hookPrefix = row.id === "cursor" ? "MCP:" : row.id === "antigravity" ? ".*" : escapeRegExp(row.toolNamePrefix);
+  const hookPrefix = row.id === "cursor" ? "MCP:.*" : row.id === "antigravity" ? ".*" : escapeRegExp(row.toolNamePrefix);
   const alts = [...names, hookPrefix + OWN_TOOL_GLOB];
   if (event === "PostToolUse" && hasReplace(row)) alts.push(MCP_ANY_GLOB);
   return `^(${alts.join("|")})$`;

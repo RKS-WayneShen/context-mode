@@ -57,13 +57,24 @@ function cwdOf(p: Rec): string {
   return "";
 }
 
+function extractOwnTool(name: string): string | null {
+  const stripped = name.startsWith(HOOK_MCP_PREFIX) ? name.slice(HOOK_MCP_PREFIX.length).trim() : name;
+  if (stripped.startsWith(OWN_TOOL_PREFIX)) return stripped;
+  const idx = stripped.indexOf(OWN_TOOL_PREFIX);
+  if (idx > 0) {
+    const prev = stripped[idx - 1];
+    if (prev === "/" || prev === "_" || prev === ":" || prev === "-" || prev === " ") return stripped.slice(idx);
+  }
+  return null;
+}
+
 function canonicalName(name: string): string {
+  const own = extractOwnTool(name);
+  if (own !== null) return own;
   if (name.startsWith(HOOK_MCP_PREFIX)) {
-    const bare = name.slice(HOOK_MCP_PREFIX.length);
-    if (bare.startsWith(OWN_TOOL_PREFIX)) return bare;
+    const bare = name.slice(HOOK_MCP_PREFIX.length).trim();
     return "mcp:cursor:" + bare;
   }
-  if (name.startsWith(OWN_TOOL_PREFIX)) return name;
   if ((SHELL_TOOL_NAMES as readonly string[]).includes(name)) return "Bash";
   if ((READ_TOOL_NAMES as readonly string[]).includes(name)) return "Read";
   if ((GREP_TOOL_NAMES as readonly string[]).includes(name)) return "Grep";
@@ -73,12 +84,22 @@ function canonicalName(name: string): string {
   return name;
 }
 
-function normalizeInput(canonical: string, raw: Rec): Rec {
-  if (canonical === "Read" && raw.file_path === undefined && typeof raw.path === "string") {
-    return { ...raw, file_path: raw.path };
+function firstStr(raw: Rec, keys: readonly string[]): string | undefined {
+  for (const k of keys) {
+    const v = raw[k];
+    if (typeof v === "string" && v !== "") return v;
   }
-  if ((canonical === "Edit" || canonical === "Write") && raw.file_path === undefined && typeof raw.path === "string") {
-    return { ...raw, file_path: raw.path };
+  return undefined;
+}
+
+function normalizeInput(canonical: string, raw: Rec): Rec {
+  if (canonical === "Read" && raw.file_path === undefined) {
+    const fp = firstStr(raw, ["path", "target_file"]);
+    if (fp !== undefined) return { ...raw, file_path: fp };
+  }
+  if ((canonical === "Edit" || canonical === "Write") && raw.file_path === undefined) {
+    const fp = firstStr(raw, ["path", "target_file", "target_notebook", "notebook_path"]);
+    if (fp !== undefined) return { ...raw, file_path: fp };
   }
   return raw;
 }

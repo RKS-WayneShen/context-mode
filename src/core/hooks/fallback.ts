@@ -164,6 +164,8 @@ function bigFile(abs: string): boolean {
 
 /** True when the Read target is a whole file over the output cap. An unreadable, unnamed or ranged target is not denied. */
 function bigRead(agent: AgentId, input: Rec, cwd: string): boolean {
+  // ponytail: Cursor 3.x strips offset/limit from Read preToolUse and routes StrReplace internal reads through the same Read hook; re-enable once Cursor exposes range + caller metadata.
+  if (agent === "cursor") return false;
   if ((input.offset ?? null) !== null || (input.limit ?? null) !== null || (input.StartLine ?? null) !== null || (input.EndLine ?? null) !== null) return false; // a ranged Read is never denied (same as decide)
   const many = Array.isArray(input[READ_PATH_LIST_KEY]) ? (input[READ_PATH_LIST_KEY] as unknown[]).filter((x): x is string => typeof x === "string") : [];
   // D-R47-READ-MEDIA-1: an image or PDF the host shows as a block is not denied (same as decide).
@@ -189,13 +191,21 @@ export function failureOutput(agent: AgentId, raw: unknown, err: unknown, cwdFal
   const row = getAdapter(agent);
   try {
     if (!isRec(raw)) return allowOutput(agent);
-    if (!isPreTool(row, firstString(raw, HOOK_FAIL_EVENT_KEYS))) return allowOutput(agent);
+    if (!isPreTool(row, firstString(raw, HOOK_FAIL_EVENT_KEYS))) {
+      return agent === "antigravity" || agent === "cursor" ? { stdout: "{}", exitCode: 0 } : allowOutput(agent);
+    }
     const tcName = isRec(raw.toolCall) && typeof raw.toolCall.name === "string" ? raw.toolCall.name : "";
     const name = firstString(raw, HOOK_FAIL_TOOL_KEYS) || tcName;
     if (name === "" || name.includes(OWN_TOOL_PREFIX)) return allowOutput(agent);
     const kind = kindOf(row, name);
     if (kind === null) return allowOutput(agent);
-    const wsRoot = Array.isArray(raw.workspace_roots) && typeof raw.workspace_roots[0] === "string" ? raw.workspace_roots[0] : "";
+    const wsRoot = Array.isArray(raw.workspace_roots) && typeof raw.workspace_roots[0] === "string"
+      ? raw.workspace_roots[0]
+      : isRec(raw.workspace) && typeof raw.workspace.current_dir === "string"
+        ? raw.workspace.current_dir
+        : Array.isArray(raw.workspacePaths) && typeof raw.workspacePaths[0] === "string"
+          ? raw.workspacePaths[0]
+          : "";
     const cwd = firstString(raw, HOOK_FAIL_CWD_KEYS) || wsRoot || cwdFallback;
     if (kind === "read" && !bigRead(agent, inputOf(raw), cwd)) return allowOutput(agent);
     const redirect = kind === "read" ? HOOK_FAIL_REDIRECT.read : HOOK_FAIL_REDIRECT[kind];

@@ -54,7 +54,7 @@ function readParsed(agent: AgentId, file: string): { value: unknown; text: strin
 export function composeMatcher(row: AdapterRow, event?: string): string {
   let prefix = "";
   for (const ch of row.toolNamePrefix) prefix += REGEX_SPECIAL_CHARS.includes(ch) ? REGEX_ESCAPE + ch : ch;
-  const hookPrefix = row.id === "cursor" ? "MCP:" : row.id === "antigravity" ? MATCHER_ANY : prefix;
+  const hookPrefix = row.id === "cursor" ? "MCP:" + MATCHER_ANY : row.id === "antigravity" ? MATCHER_ANY : prefix;
   const names = Object.values(row.nativeTools).flat();
   const alts = [...names, hookPrefix + OWN_TOOL_PREFIX + MATCHER_ANY];
   if (event === POST_TOOL_USE && hasReplace(row)) alts.push(MCP_ANY_MATCH); // D-M2-MCP-1

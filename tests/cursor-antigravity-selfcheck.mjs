@@ -7,9 +7,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { DatabaseSync } from "node:sqlite";
+
+import { failureOutput } from "../src/core/hooks/fallback.ts";
+import { ownMcpValue } from "../src/core/ops/host-config.ts";
 import { replyErrors } from "../src/core/ops/hook-shape.ts";
 import { isInside } from "../src/core/project/contain.ts";
 import { resolveProject } from "../src/core/project/resolve.ts";
+import { effectiveSpawnCwd, workspaceFolderOf } from "../src/entries/server.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HOOK_BUNDLE = path.join(ROOT, "release-out", "hook.mjs");
@@ -34,8 +39,10 @@ try {
   const bigContent = "line of log output 0123456789abcdef\n".repeat(1200);
   const bigFile = path.join(projA, "huge.log");
   const skillFile = path.join(homeDir, ".grok", "skills", "demo", "SKILL.md");
+  const agySkillFile = path.join(homeDir, ".gemini", "config", "skills", "demo", "SKILL.md");
   writeFileSync(bigFile, bigContent);
   writeFileSync(skillFile, bigContent);
+  writeFileSync(agySkillFile, bigContent);
 
   const env = { ...process.env, HOME: homeDir, CONTEXT_MODE_DATA_DIR: dataDir };
   const runHook = (agent, payload) => {
@@ -104,6 +111,8 @@ try {
   });
   assert.deepEqual(curSkillRead, { permission: "allow" });
 
+  // Cursor 3.x strips offset/limit from Read preToolUse and routes StrReplace internal reads through the same Read hook,
+  // so Cursor Read is not size-denied (preventing ranged Read & >12KB StrReplace breakage), while shell cat dumps stay denied.
   const curBigRead = runHook("cursor", {
     hook_event_name: "preToolUse",
     conversation_id: "sid-cur-1",
@@ -111,7 +120,36 @@ try {
     tool_name: "Read",
     tool_input: { path: bigFile },
   });
-  assert.equal(curBigRead.permission, "deny");
+  assert.deepEqual(curBigRead, { permission: "allow" });
+
+  const curBigCat = runHook("cursor", {
+    hook_event_name: "preToolUse",
+    conversation_id: "sid-cur-1",
+    cwd: projA,
+    tool_name: "Shell",
+    tool_input: { command: `cat ${bigFile}` },
+  });
+  assert.equal(curBigCat.permission, "deny");
+  assert.match(curBigCat.agent_message, /ctx_execute/);
+
+  const curFallbackRead = failureOutput("cursor", {
+    hook_event_name: "preToolUse",
+    cwd: projA,
+    tool_name: "Read",
+    tool_input: { file_path: bigFile },
+  }, new Error("boom"));
+  assert.deepEqual(JSON.parse(curFallbackRead.stdout), { permission: "allow" });
+
+  // Cursor MCP config includes --workspace-folder ${workspaceFolder}; server resolves expanded arg or maps daemon-cwd -> $HOME.
+  const curMcp = ownMcpValue("cursor", "node", "/opt/context-mode/server.mjs");
+  assert.deepEqual(curMcp?.args, ["/opt/context-mode/server.mjs", "--agent", "cursor", "--workspace-folder", "${workspaceFolder}"]);
+  assert.equal(workspaceFolderOf(["--agent", "cursor", "--workspace-folder", "${workspaceFolder}"]), undefined);
+  assert.equal(workspaceFolderOf(["--agent", "cursor", "--workspace-folder", projA]), projA);
+  assert.equal(
+    effectiveSpawnCwd("cursor", path.join(homeDir, ".grok", "agent-host-daemon", "daemon-cwd"), { HOME: homeDir }),
+    homeDir,
+  );
+  assert.equal(effectiveSpawnCwd("cursor", projA, { HOME: homeDir }), projA);
 
   const agyBigView = runHook("antigravity", {
     hookEventName: "PreToolUse",
@@ -129,7 +167,110 @@ try {
   });
   assert.deepEqual(agyRangedView, { decision: "allow" });
 
-  // 3. SessionStart / Prompt / Stop wire schemas
+  // 2b. Antigravity 2.0 read_file({ Path }) & write_file({ Path })
+  const agyBigRead = runHook("antigravity", {
+    hookEventName: "PreToolUse",
+    conversationId: "sid-agy-1",
+    cwd: projA,
+    toolCall: { id: "tc4", name: "read_file", args: { Path: bigFile } },
+  });
+  assert.equal(agyBigRead.decision, "deny");
+
+  const agyRangedRead = runHook("antigravity", {
+    hookEventName: "PreToolUse",
+    conversationId: "sid-agy-1",
+    cwd: projA,
+    toolCall: { id: "tc5", name: "read_file", args: { Path: bigFile, StartLine: 1, EndLine: 50 } },
+  });
+  assert.deepEqual(agyRangedRead, { decision: "allow" });
+
+  const agySkillRead = runHook("antigravity", {
+    hookEventName: "PreToolUse",
+    conversationId: "sid-agy-1",
+    cwd: projA,
+    toolCall: { id: "tc6", name: "read_file", args: { Path: agySkillFile } },
+  });
+  assert.deepEqual(agySkillRead, { decision: "allow" });
+
+  const agyWriteFile = runHook("antigravity", {
+    hookEventName: "PreToolUse",
+    conversationId: "sid-agy-1",
+    cwd: projA,
+    toolCall: { id: "tc7", name: "write_file", args: { Path: path.join(projA, "out.txt") } },
+  });
+  assert.deepEqual(agyWriteFile, { decision: "allow" });
+
+  // 2c. Antigravity workspace-less chats must allow cleanly and never log NO_PROJECT
+  for (const payload of [
+    { hookEventName: "SessionStart", conversationId: "sid-agy-noworkspace", cwd: "", workspacePaths: [] },
+    { hookEventName: "PreInvocation", conversationId: "sid-agy-noworkspace", cwd: "", workspacePaths: [], invocationNum: 0, lastUserInput: "hello" },
+    { hookEventName: "PostToolUse", conversationId: "sid-agy-noworkspace", cwd: "", workspacePaths: [], toolCall: { id: "tc8", name: "run_command", args: { CommandLine: "ls" } } },
+  ]) {
+    const out = runHook("antigravity", payload);
+    assert.deepEqual(out, {});
+  }
+  const agyNoWsShell = runHook("antigravity", {
+    hookEventName: "PreToolUse",
+    conversationId: "sid-agy-noworkspace",
+    cwd: "",
+    workspacePaths: [],
+    toolCall: { id: "tc9", name: "run_command", args: { CommandLine: "ls" } },
+  });
+  assert.deepEqual(agyNoWsShell, { decision: "allow" });
+
+  // 2d. Cursor workspace-less chats must allow cleanly and never log NO_PROJECT
+  const curNoWsShell = runHook("cursor", {
+    hook_event_name: "preToolUse",
+    conversation_id: "sid-cur-noworkspace",
+    cwd: "",
+    workspace_roots: [],
+    tool_name: "Shell",
+    tool_input: { command: "ls" },
+  });
+  assert.deepEqual(curNoWsShell, { permission: "allow" });
+  for (const ev of ["sessionStart", "beforeSubmitPrompt"]) {
+    assert.deepEqual(runHook("cursor", {
+      hook_event_name: ev,
+      conversation_id: "sid-cur-noworkspace",
+      cwd: "",
+      workspace_roots: [],
+      prompt: "hello",
+    }), { continue: true });
+  }
+  for (const ev of ["postToolUse", "preCompact"]) {
+    assert.deepEqual(runHook("cursor", {
+      hook_event_name: ev,
+      conversation_id: "sid-cur-noworkspace",
+      cwd: "",
+      workspace_roots: [],
+      tool_name: "Shell",
+      tool_input: { command: "ls" },
+      tool_output: "ok",
+    }), {});
+  }
+  assert.equal(existsSync(path.join(dataDir, "hook-errors.log")), false, "Workspace-less Antigravity/Cursor must not log NO_PROJECT errors");
+
+  // 2e. Cursor MCP own-tool variants & EditNotebook target_notebook
+  for (const toolName of ["MCP: ctx_execute", "MCP:context-mode:ctx_execute"]) {
+    const out = runHook("cursor", {
+      hook_event_name: "preToolUse",
+      conversation_id: "sid-cur-1",
+      cwd: projA,
+      tool_name: toolName,
+      tool_input: { language: "shell", code: "echo hi" },
+    });
+    assert.deepEqual(out, { permission: "allow" }, `Expected allow for ${toolName}`);
+  }
+  const curNotebook = runHook("cursor", {
+    hook_event_name: "preToolUse",
+    conversation_id: "sid-cur-1",
+    cwd: projA,
+    tool_name: "EditNotebook",
+    tool_input: { target_notebook: path.join(projA, "demo.ipynb") },
+  });
+  assert.deepEqual(curNotebook, { permission: "allow" });
+
+  // 3. SessionStart / Prompt / Stop wire schemas + PreInvocation invocationNum > 0 dedup
   const curPrompt = runHook("cursor", {
     hook_event_name: "beforeSubmitPrompt",
     conversation_id: "sid-cur-1",
@@ -138,13 +279,55 @@ try {
   });
   assert.deepEqual(replyErrors("cursor", "UserPromptSubmit", JSON.stringify(curPrompt)), []);
 
-  const agyPrompt = runHook("antigravity", {
+  assert.deepEqual(
+    replyErrors("antigravity", "SessionStart", JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: "resume" } }] })),
+    [],
+  );
+  assert.deepEqual(
+    replyErrors("antigravity", "UserPromptSubmit", JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: "recall" } }] })),
+    [],
+  );
+
+  const agyPrompt0 = runHook("antigravity", {
     hookEventName: "PreInvocation",
-    conversationId: "sid-agy-1",
+    conversationId: "sid-agy-prompt",
     cwd: projA,
-    lastUserInput: "hello",
+    invocationNum: 0,
+    lastUserInput: "hello once",
   });
-  assert.deepEqual(replyErrors("antigravity", "UserPromptSubmit", JSON.stringify(agyPrompt)), []);
+  assert.deepEqual(replyErrors("antigravity", "UserPromptSubmit", JSON.stringify(agyPrompt0)), []);
+
+  const agyPrompt1 = runHook("antigravity", {
+    hookEventName: "PreInvocation",
+    conversationId: "sid-agy-prompt",
+    cwd: projA,
+    invocationNum: 1,
+    lastUserInput: "hello once",
+  });
+  assert.deepEqual(agyPrompt1, {});
+
+  // 3b. failureOutput for non-PreToolUse events must emit {} (valid protojson / Cursor schema)
+  for (const ev of ["PostToolUse", "PreInvocation", "SessionStart"]) {
+    const out = failureOutput("antigravity", { hookEventName: ev, cwd: projA }, new Error("boom"));
+    assert.equal(out.stdout, "{}");
+    const canonicalEv = ev === "PreInvocation" ? "UserPromptSubmit" : ev;
+    assert.deepEqual(replyErrors("antigravity", canonicalEv, out.stdout), []);
+  }
+  for (const ev of ["postToolUse", "beforeSubmitPrompt"]) {
+    const out = failureOutput("cursor", { hook_event_name: ev, cwd: projA }, new Error("boom"));
+    assert.equal(out.stdout, "{}");
+    const canonicalEv = ev === "postToolUse" ? "PostToolUse" : "UserPromptSubmit";
+    assert.deepEqual(replyErrors("cursor", canonicalEv, out.stdout), []);
+  }
+
+  // Verify PreInvocation invocationNum: 1 did not write a duplicate prompt row
+  const ctxAForDb = resolveProject("antigravity", { env, argv: ["--agent", "antigravity"], cwd: projA });
+  if (existsSync(ctxAForDb.dbPath)) {
+    const db = new DatabaseSync(ctxAForDb.dbPath, { readOnly: true });
+    const row = db.prepare("SELECT count(*) AS n FROM events WHERE session_id = ? AND kind = 'prompt'").get("sid-agy-prompt");
+    db.close();
+    assert.ok(row.n <= 1, `PreInvocation invocationNum > 0 must not duplicate prompt rows (got ${row.n})`);
+  }
 
   // 4. Project isolation & symlink escape containment check (1.0.164+ bypass guard)
   const ctxA = resolveProject("cursor", { env, argv: ["--agent", "cursor"], cwd: projA });

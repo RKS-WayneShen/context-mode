@@ -404,7 +404,7 @@ export const SED_COMMAND = "sed";
 export const SED_QUIET_FLAGS = Object.freeze(["-n", "--quiet", "--silent"] as const); // "sed -n" only
 export const JQ_COMMAND = "jq"; // a dump only with the identity filter (D-M3-E4-7)
 // impl/08 §6.1 step 6: Read input path key per host shape (Claude file_path, Gemini/Qwen absolute_path, path). D-M3-E4-4.
-export const READ_PATH_KEYS = Object.freeze(["file_path", "absolute_path", "path", "filePath", "AbsolutePath", "FilePath"] as const); // filePath: OpenCode (D-R44-OC-READ-1); AbsolutePath/FilePath: Antigravity view_file
+export const READ_PATH_KEYS = Object.freeze(["file_path", "absolute_path", "path", "filePath", "Path", "AbsolutePath", "FilePath"] as const); // filePath: OpenCode (D-R44-OC-READ-1); Path/AbsolutePath/FilePath: Antigravity read_file/view_file
 export const READ_PATH_LIST_KEY = "filePaths"; // OpenCode 2 multi-read: an array of paths (D-R44-OC-READ-1)
 // D-R47-READ-MEDIA-1 (#1321, #1324): a read the host shows as an image or document block costs image tokens, not
 // text bytes, so the Read size deny and the replace skip it. A file is media when its extension AND its first bytes
@@ -438,7 +438,7 @@ export const READ_MEDIA_BY_AGENT: Readonly<Record<AgentId, readonly ReadMediaTyp
 export const OWN_TOOL_PREFIX = "ctx_"; // §4.6 step 1: canonical names of this server's own tools
 export const SHELL_TOOL = "Bash"; // §4.6 step 2: canonical shell tool -> journal kind "cmd"
 export const EDIT_TOOLS = Object.freeze(["Write", "Edit"] as const); // §4.6 step 2 -> journal kind "edit"
-export const EDIT_PATH_KEYS = Object.freeze(["file_path", "path"] as const); // §4.6 step 3 path field, in order
+export const EDIT_PATH_KEYS = Object.freeze(["file_path", "path", "Path"] as const); // §4.6 step 3 path field, in order
 export const EXIT_CODE_LINE_PREFIX = "Exit code "; // §4.6 step 3, ADR-0009 §1: first result line
 export const RESUME_HINT_KEY = "resume-hint"; // §4.3 step 2 onceKey
 export const COMPACT_STATE_KEY = "compact-state"; // §4.3 step 1 onceKey

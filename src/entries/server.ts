@@ -235,11 +235,21 @@ function realOrSame(p: string): string {
   }
 }
 
-/** D-VSCODE-ROOTS-1: true when argv names a real workspace folder (an unexpanded ${workspaceFolder} is not one). */
-function hasWorkspaceFolder(argv: readonly string[]): boolean {
+// Cursor agent-host-daemon spawns unrooted MCP servers in <home>/.grok/agent-host-daemon/daemon-cwd (or .cursor/...),
+// while its hooks run with cwd = $HOME; map that internal daemon dir to $HOME so MCP and hooks share one project DB.
+const CURSOR_DAEMON_CWD_SUFFIX = join("agent-host-daemon", "daemon-cwd");
+
+/** D-VSCODE-ROOTS-1: the workspace folder named in argv, or undefined when absent or unexpanded ${workspaceFolder}. */
+export function workspaceFolderOf(argv: readonly string[]): string | undefined {
   const i = argv.indexOf(WORKSPACE_FOLDER_FLAG);
   const v = i < 0 ? undefined : argv[i + 1];
-  return v !== undefined && v !== "" && v !== VSCODE_WORKSPACE_VAR;
+  return v !== undefined && v !== "" && v !== VSCODE_WORKSPACE_VAR ? v : undefined;
+}
+
+/** Resolve spawn cwd for project lookup, mapping Cursor's internal unrooted daemon-cwd to $HOME. */
+export function effectiveSpawnCwd(agent: AgentId | undefined, spawnCwd: string, env: NodeJS.ProcessEnv): string {
+  if (agent === "cursor" && env.HOME && realOrSame(spawnCwd).endsWith(CURSOR_DAEMON_CWD_SUFFIX)) return env.HOME;
+  return spawnCwd;
 }
 
 /** D-VSCODE-ROOTS-1: the first file root the host lists, as a path; undefined when the host declares no roots,
@@ -343,9 +353,10 @@ export async function startServer(argv: string[], env: NodeJS.ProcessEnv): Promi
     return async (input: unknown, req: ServerContext) => {
       const meta = req.mcpReq._meta as Record<string, unknown> | undefined;
       const agent = resolveAgent(argv, env);
-      // D-VSCODE-ROOTS-1: VS Code, Cursor and Antigravity global MCP entries run without a static workspace arg;
-      // query MCP roots/list on each call when supported, falling back to _meta.cwd / process.cwd().
-      const fromRoots = (agent === "vscode" || agent === "cursor" || agent === "antigravity") && !hasWorkspaceFolder(argv)
+      // D-VSCODE-ROOTS-1: prefer an expanded --workspace-folder arg (Cursor/VS Code), else query MCP roots/list,
+      // else fall back to _meta / effective spawn cwd.
+      const wsArg = workspaceFolderOf(argv);
+      const fromRoots = (agent === "vscode" || agent === "cursor" || agent === "antigravity") && wsArg === undefined
         ? await workspaceFromRoots(server)
         : undefined;
       const callArgv = agent === "vscode" && fromRoots !== undefined ? [...argv, WORKSPACE_FOLDER_FLAG, fromRoots] : argv;
@@ -366,7 +377,9 @@ export async function startServer(argv: string[], env: NodeJS.ProcessEnv): Promi
       const projectOf = (): ProjectContext => {
         // D-1458-ZED-CWD-1: a known MCP-only host (UNSUPPORTED_HOSTS, e.g. Zed) has no --agent; its project is the spawn folder.
         if (agent === undefined && unsupportedHostOf({ clientName: server.server.getClientVersion()?.name }) === undefined) throw new CtxError("NO_PROJECT", { kind: "--agent" });
-        const src = { env, argv: callArgv, cwd: fromRoots ?? workspaceCwdOf(meta, process.cwd(), process.argv[1]), piCwd: undefined };
+        const fromArg = agent === "cursor" || agent === "antigravity" ? wsArg : undefined;
+        const spawnCwd = effectiveSpawnCwd(agent, process.cwd(), env);
+        const src = { env, argv: callArgv, cwd: fromArg ?? fromRoots ?? workspaceCwdOf(meta, spawnCwd, process.argv[1]), piCwd: undefined };
         project ??= agent === undefined ? resolveProjectFrom("spawn-cwd", "gemini", src) : resolveProject(agent, src);
         return project;
       };

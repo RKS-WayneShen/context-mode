@@ -9,7 +9,7 @@ export const SHELL_TOOL_NAMES = ["run_command"] as const;
 export const READ_TOOL_NAMES = ["view_file", "read_file"] as const;
 export const GREP_TOOL_NAMES = ["grep_search"] as const;
 export const WEBFETCH_TOOL_NAMES = ["web_fetch", "read_url_content"] as const;
-export const EDIT_TOOL_NAMES = ["edit_file", "write_to_file", "replace_file_content", "multi_replace_file_content"] as const;
+export const EDIT_TOOL_NAMES = ["edit_file", "write_file", "write_to_file", "replace_file_content", "multi_replace_file_content"] as const;
 
 type Rec = Record<string, unknown>;
 type Source = NonNullable<CanonicalHookEvent["source"]>;
@@ -64,7 +64,10 @@ function cwdOf(p: Rec): string {
 
 function inferEvent(p: Rec): CanonicalHookEvent["event"] | undefined {
   const explicit = str(p.hookEventName) || str(p.hook_event_name);
-  if (explicit !== "") return Object.hasOwn(EVENTS, explicit) ? EVENTS[explicit] : undefined;
+  if (explicit !== "") {
+    if (explicit === "PreInvocation" && typeof p.invocationNum === "number" && p.invocationNum > 0) return "Stop";
+    return Object.hasOwn(EVENTS, explicit) ? EVENTS[explicit] : undefined;
+  }
   if (typeof p.terminationReason === "string") return "Stop";
   if (isObj(p.toolCall) || typeof p.tool_name === "string") {
     return p.error !== undefined || p.tool_response !== undefined ? "PostToolUse" : "PreToolUse";
@@ -93,7 +96,7 @@ function canonicalName(name: string): string {
   if ((READ_TOOL_NAMES as readonly string[]).includes(name) || name === "Read") return "Read";
   if ((GREP_TOOL_NAMES as readonly string[]).includes(name) || name === "Grep") return "Grep";
   if ((WEBFETCH_TOOL_NAMES as readonly string[]).includes(name) || name === "WebFetch") return "WebFetch";
-  if (name === "write_to_file" || name === "Write") return "Write";
+  if (name === "write_file" || name === "write_to_file" || name === "Write") return "Write";
   if ((EDIT_TOOL_NAMES as readonly string[]).includes(name) || name === "Edit") return "Edit";
   if (name.startsWith("mcp(") && name.endsWith(")")) return "mcp:" + name.slice(4, -1).replace("/", ":");
   if (name.startsWith("mcp__")) return "mcp:" + name.slice(5).replace("__", ":");
@@ -107,7 +110,7 @@ function normalizeInput(canonical: string, raw: Rec): Rec {
     if (cmd !== undefined) out.command = cmd;
   } else if (canonical === "Read") {
     if (out.file_path === undefined) {
-      const fp = firstStr(raw, ["AbsolutePath", "FilePath", "TargetFile", "path", "file_path"]);
+      const fp = firstStr(raw, ["Path", "AbsolutePath", "FilePath", "TargetFile", "path", "file_path"]);
       if (fp !== undefined) out.file_path = fp;
     }
     if (out.offset === undefined && typeof raw.StartLine === "number") out.offset = raw.StartLine;
@@ -122,7 +125,7 @@ function normalizeInput(canonical: string, raw: Rec): Rec {
     const u = firstStr(raw, ["URL", "Url", "url"]);
     if (u !== undefined) out.url = u;
   } else if ((canonical === "Edit" || canonical === "Write") && out.file_path === undefined) {
-    const fp = firstStr(raw, ["TargetFile", "AbsolutePath", "FilePath", "path", "file_path"]);
+    const fp = firstStr(raw, ["Path", "TargetFile", "AbsolutePath", "FilePath", "path", "file_path"]);
     if (fp !== undefined) out.file_path = fp;
   }
   return out;

@@ -106,6 +106,8 @@ export async function handleHook(agent: AgentId, raw: unknown, env: NodeJS.Proce
   }
   // D-1323-CODEX-STOP-1: Stop has no project or store work; it gets this agent's allow reply before the project step.
   if (ev.event === "Stop") return row.encode(ev, ALLOW);
+  // Antigravity and Cursor support workspace-less chats (cwd: "", workspacePaths/workspace_roots: []); allow cleanly instead of throwing NO_PROJECT.
+  if ((agent === "antigravity" || agent === "cursor") && ev.cwd === "") return row.encode(ev, ALLOW);
   let project: ProjectContext;
   try {
     fault(env, "project");

@@ -340,6 +340,8 @@ function executeCanOpen(root: DenyRoot, abs: string): boolean {
 }
 
 function read(ev: CanonicalHookEvent, row: AdapterRow, input: Record<string, unknown>, root: DenyRoot): Decision {
+  // ponytail: Cursor 3.x strips offset/limit from Read preToolUse (cursor-agent-host Nt.createToolInput) and routes StrReplace internal full-file reads (ere()) through the same Read executor with no caller tag; size-denying Read breaks both ranged Read and StrReplace on >12 KB files. Re-enable once Cursor exposes range + caller metadata (userDenyHit still runs in step 3; shell cat dumps stay denied in step 6a).
+  if (ev.agent === "cursor") return ALLOW;
   // D-1471-SCRIPT-CALL-2 (#1418, #1471): a Code Mode script's Read returns to the script, so its size costs no model context.
   if (!present(input.offset) && !present(input.limit) && !isScriptCall(ev)) {
     for (const p of readPaths(input)) {
