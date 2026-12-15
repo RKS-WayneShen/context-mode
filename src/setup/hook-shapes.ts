@@ -61,6 +61,29 @@ function zcodeShape(row: AdapterRow, cmd: string): JsonObject {
   return { hooks: { enabled: true, events: byEvent } };
 }
 
+// {version:1,hooks:{<Event>:[{type,command,matcher?,timeout}]}} — cursor.
+function cursorShape(row: AdapterRow, cmd: string): JsonObject {
+  const hooks: JsonObject = {};
+  for (const [canonical, native] of events(row)) {
+    const item: JsonObject = { ...entry(cmd), timeout: seconds(row) };
+    if (isToolEvent(canonical)) item.matcher = composeMatcher(row, canonical);
+    hooks[native] = [item];
+  }
+  return { version: 1, hooks };
+}
+
+// {"context-mode":{SessionStart:[{type,command,timeout}],PreToolUse:[{matcher,hooks:[{type,command,timeout}]}],...}} — antigravity.
+function antigravityShape(row: AdapterRow, cmd: string): JsonObject {
+  const byEvent: JsonObject = {};
+  for (const [canonical, native] of events(row)) {
+    const item: JsonObject = { ...entry(cmd), timeout: seconds(row) };
+    byEvent[native] = isToolEvent(canonical)
+      ? [{ matcher: composeMatcher(row, canonical), hooks: [item] }]
+      : [item];
+  }
+  return { [SERVER_KEY]: byEvent };
+}
+
 export const HOOK_SHAPES: Readonly<Record<AgentId, ((row: AdapterRow, cmd: string) => JsonObject) | null>> = {
   "claude-code": (row, cmd) => nestedShape(row, cmd, seconds(row), true),
   codex: (row, cmd) => nestedShape(row, cmd, seconds(row), true),
@@ -70,6 +93,8 @@ export const HOOK_SHAPES: Readonly<Record<AgentId, ((row: AdapterRow, cmd: strin
   vscode: (row, cmd) => flatShape(row, cmd, "timeout"),
   kiro: kiroShape,
   zcode: zcodeShape,
+  cursor: cursorShape,
+  antigravity: antigravityShape,
   pi: null,
   opencode: null,
   omp: null, // ADR-0026: in-process like pi

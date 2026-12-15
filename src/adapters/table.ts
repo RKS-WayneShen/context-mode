@@ -14,6 +14,8 @@ import * as kiro from "./kiro.ts";
 import * as zcode from "./zcode.ts";
 import * as pi from "./pi.ts";
 import * as opencode from "./opencode.ts";
+import * as cursor from "./cursor.ts";
+import * as antigravity from "./antigravity.ts";
 
 const CLAUDE_EVENTS = { SessionStart: "SessionStart", UserPromptSubmit: "UserPromptSubmit", PreToolUse: "PreToolUse", PostToolUse: "PostToolUse" };
 const CLAUDE_TOOLS = { shell: ["Bash"], read: ["Read"], grep: ["Grep"], webfetch: ["WebFetch"], edit: ["Write", "Edit", "NotebookEdit"] };
@@ -122,6 +124,36 @@ export const ADAPTERS: readonly AdapterRow[] = Object.freeze([
     hookChannel: { kind: "in-process", path: "omp/index.js" }, skillChannel: { kind: "package", path: "skills" }, // D-OMP-SKILLS-1
     decode: pi.decodeOmp, encode: pi.encode, checkPermission: pi.checkPermission, // D-OMP-FIRE-1: agent omp in rows
   },
+  {
+    id: "cursor", installMode: "hooks+mcp", projectSource: "arg:--agent+cwd", toolNamePrefix: cursor.TOOL_NAME_PREFIX,
+    nativeTools: {
+      shell: [...cursor.SHELL_TOOL_NAMES], read: [...cursor.READ_TOOL_NAMES],
+      grep: [...cursor.GREP_TOOL_NAMES], webfetch: [...cursor.WEBFETCH_TOOL_NAMES], edit: [...cursor.EDIT_TOOL_NAMES],
+    },
+    execReadOnlyHint: false,
+    eventMap: {
+      SessionStart: "sessionStart", UserPromptSubmit: "beforeSubmitPrompt",
+      PreToolUse: "preToolUse", PostToolUse: "postToolUse", PreCompact: "preCompact",
+    },
+    compactDelivery: "pending-flag", compactSummary: "none", hookTimeoutMs: HOOK_TIMEOUT_MS, denyChannel: "deny-reason",
+    hookChannel: { kind: "home-file", path: ".cursor/hooks.json" }, skillChannel: { kind: "home-dir", path: ".agents/skills" },
+    decode: cursor.decode, encode: cursor.encode,
+  },
+  {
+    id: "antigravity", installMode: "hooks+mcp", projectSource: "arg:--agent+cwd", toolNamePrefix: antigravity.TOOL_NAME_PREFIX,
+    nativeTools: {
+      shell: [...antigravity.SHELL_TOOL_NAMES], read: [...antigravity.READ_TOOL_NAMES],
+      grep: [...antigravity.GREP_TOOL_NAMES], webfetch: [...antigravity.WEBFETCH_TOOL_NAMES], edit: [...antigravity.EDIT_TOOL_NAMES],
+    },
+    execReadOnlyHint: false,
+    eventMap: {
+      SessionStart: "SessionStart", UserPromptSubmit: "PreInvocation",
+      PreToolUse: "PreToolUse", PostToolUse: "PostToolUse",
+    },
+    compactDelivery: "sessionstart", compactSummary: "none", hookTimeoutMs: HOOK_TIMEOUT_MS, denyChannel: "deny-reason",
+    hookChannel: { kind: "home-file", path: ".gemini/config/hooks.json" }, skillChannel: { kind: "home-dir", path: ".agents/skills" },
+    decode: antigravity.decode, encode: antigravity.encode,
+  },
 ] satisfies Row[]);
 
 const BY_ID = new Map<AgentId, AdapterRow>(ADAPTERS.map((r) => [r.id, r]));
@@ -149,7 +181,7 @@ export function dumpRunsThenReplaces(row: AdapterRow): boolean {
 
 // DECISIONS-r11 (B): rows whose encode carries a UserPromptSubmit hint as additionalContext. Only these rows
 // get turn-boundary recall after a compaction; pi and opencode keep their one compact path (ADR-0001).
-const RECALL_ROWS: ReadonlySet<AgentId> = new Set<AgentId>(["claude-code", "codex", "gemini", "qwen", "copilot-cli", "vscode", "zcode", "kiro"]); // D-R33-KIRO-RECALL-1
+const RECALL_ROWS: ReadonlySet<AgentId> = new Set<AgentId>(["claude-code", "codex", "gemini", "qwen", "copilot-cli", "vscode", "zcode", "kiro", "cursor", "antigravity"]); // D-R33-KIRO-RECALL-1
 
 export function hasRecall(row: AdapterRow): boolean {
   return RECALL_ROWS.has(row.id);

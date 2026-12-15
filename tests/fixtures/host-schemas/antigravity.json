@@ -1,0 +1,70 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Google Antigravity (agy 1.5.x / Antigravity 2.x) hook stdout schemas",
+  "description": "Verified from agy 1.5.25 embedded Agent Hooks Specification. Never includes overwrite.",
+  "definitions": {
+    "injectStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["systemMessage"],
+      "properties": {
+        "systemMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["systemMessage"],
+          "properties": {
+            "systemMessage": { "type": "string" }
+          }
+        }
+      }
+    }
+  },
+  "output": {
+    "SessionStart": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "injectSteps": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/injectStep" }
+        }
+      }
+    },
+    "UserPromptSubmit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "injectSteps": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/injectStep" }
+        }
+      }
+    },
+    "PreToolUse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "decision": { "type": "string", "enum": ["allow", "deny", "ask"] },
+        "reason": { "type": "string" }
+      }
+    },
+    "PostToolUse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "PreCompact": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "Stop": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "decision": { "type": "string" },
+        "reason": { "type": "string" }
+      }
+    }
+  }
+}

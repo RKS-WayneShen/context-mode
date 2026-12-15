@@ -32,6 +32,8 @@ function sourceOf(agent: AgentId): ProjectSourceKind {
     case "codex":
     case "copilot-cli":
     case "kiro":
+    case "cursor":
+    case "antigravity":
       return "arg:--agent+cwd";
     case "vscode":
       return "arg:workspaceFolder";

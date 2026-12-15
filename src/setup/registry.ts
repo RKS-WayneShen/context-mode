@@ -205,6 +205,14 @@ export function hookCommandString(row: CheckRow): string {
 
 function golden(row: AdapterRow, home: string): Record<string, unknown> {
   const shell = row.nativeTools.shell?.[0];
+  if (row.id === "antigravity") {
+    return {
+      hookEventName: row.eventMap.PreToolUse ?? "PreToolUse",
+      conversationId: "context-mode-setup-verify",
+      cwd: home,
+      toolCall: { id: "call_verify", name: shell ?? "run_command", args: { CommandLine: "true" } },
+    };
+  }
   return {
     hook_event_name: row.eventMap.PreToolUse ?? "PreToolUse",
     session_id: "context-mode-setup-verify",
@@ -280,6 +288,7 @@ const LIST: Partial<Record<AgentId, NonNullable<CheckRow["listCommand"]>>> = {
   omp: { bin: "omp", args: ["plugin", "list"] }, // ADR-0026
   // D-HF-OPENCODE-LIST-1: --pure skips external plugins, so a fresh HOME does not wait on the @opencode-ai/plugin install.
   opencode: { bin: "opencode", args: ["mcp", "list", "--pure"] },
+  antigravity: { bin: "agy", args: ["mcp", "list"] },
 };
 
 function hookFilesFor(ctx: SetupContext, id: AgentId): HookFile[] {
@@ -290,6 +299,8 @@ function hookFilesFor(ctx: SetupContext, id: AgentId): HookFile[] {
     case "claude-code": return [{ file: path.join(claudeDirOf(ctx.env, home), "settings.json"), mode: "drop" }];
     case "gemini": return [{ file: path.join(geminiDirOf(ctx.env, home), "settings.json"), mode: "drop" }]; // D-R38-GEMINI-HOME-1
     case "qwen": return [{ file: path.join(home, ".qwen", "settings.json"), mode: "drop" }];
+    case "cursor": return [{ file: path.join(home, ".cursor", "hooks.json"), mode: "drop" }];
+    case "antigravity": return [{ file: path.join(home, ".gemini", "config", "hooks.json"), mode: "drop" }];
     default: return [];
   }
 }

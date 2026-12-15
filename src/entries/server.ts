@@ -343,10 +343,12 @@ export async function startServer(argv: string[], env: NodeJS.ProcessEnv): Promi
     return async (input: unknown, req: ServerContext) => {
       const meta = req.mcpReq._meta as Record<string, unknown> | undefined;
       const agent = resolveAgent(argv, env);
-      // D-VSCODE-ROOTS-1: VS Code (user mcp.json, spawn cwd HOME) names the workspace only in roots/list. Asked on
-      // each call, so a folder the user opens later is the project of the next call.
-      const fromRoots = agent === "vscode" && !hasWorkspaceFolder(argv) ? await workspaceFromRoots(server) : undefined;
-      const callArgv = fromRoots === undefined ? argv : [...argv, WORKSPACE_FOLDER_FLAG, fromRoots];
+      // D-VSCODE-ROOTS-1: VS Code, Cursor and Antigravity global MCP entries run without a static workspace arg;
+      // query MCP roots/list on each call when supported, falling back to _meta.cwd / process.cwd().
+      const fromRoots = (agent === "vscode" || agent === "cursor" || agent === "antigravity") && !hasWorkspaceFolder(argv)
+        ? await workspaceFromRoots(server)
+        : undefined;
+      const callArgv = agent === "vscode" && fromRoots !== undefined ? [...argv, WORKSPACE_FOLDER_FLAG, fromRoots] : argv;
       // D-1398-HOST-ROOTS-1: Codex sends its grants on every call; Claude Code's roots arrive on the MRTR retry.
       const fromInput = grantedFromInput(req.mcpReq.inputResponses);
       const granted = [...grantedFromMeta(meta), ...(fromInput ?? [])];
@@ -364,7 +366,7 @@ export async function startServer(argv: string[], env: NodeJS.ProcessEnv): Promi
       const projectOf = (): ProjectContext => {
         // D-1458-ZED-CWD-1: a known MCP-only host (UNSUPPORTED_HOSTS, e.g. Zed) has no --agent; its project is the spawn folder.
         if (agent === undefined && unsupportedHostOf({ clientName: server.server.getClientVersion()?.name }) === undefined) throw new CtxError("NO_PROJECT", { kind: "--agent" });
-        const src = { env, argv: callArgv, cwd: workspaceCwdOf(meta, process.cwd(), process.argv[1]), piCwd: undefined };
+        const src = { env, argv: callArgv, cwd: fromRoots ?? workspaceCwdOf(meta, process.cwd(), process.argv[1]), piCwd: undefined };
         project ??= agent === undefined ? resolveProjectFrom("spawn-cwd", "gemini", src) : resolveProject(agent, src);
         return project;
       };

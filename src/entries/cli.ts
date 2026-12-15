@@ -32,6 +32,9 @@ export const V1_PLATFORM_AGENT: Readonly<Record<string, AgentId>> = Object.freez
   kiro: "kiro",
   "qwen-code": "qwen",
   "vscode-copilot": "vscode",
+  cursor: "cursor",
+  antigravity: "antigravity",
+  "antigravity-cli": "antigravity",
 });
 
 export const HELP = HELP_MAIN;

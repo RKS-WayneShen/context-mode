@@ -1,0 +1,57 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Cursor 3.x hook stdout schemas",
+  "description": "Verified from Cursor 3.34.14 workbench hook spec and ~/.cursor/skills-cursor/create-hook/SKILL.md. Never includes updated_input.",
+  "output": {
+    "SessionStart": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "continue": { "type": "boolean" },
+        "user_message": { "type": "string" },
+        "additional_context": { "type": "string" }
+      }
+    },
+    "UserPromptSubmit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "continue": { "type": "boolean" },
+        "user_message": { "type": "string" },
+        "additional_context": { "type": "string" }
+      }
+    },
+    "PreToolUse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["permission"],
+      "properties": {
+        "permission": { "type": "string", "enum": ["allow", "deny", "ask"] },
+        "user_message": { "type": "string" },
+        "agent_message": { "type": "string" },
+        "additional_context": { "type": "string" }
+      }
+    },
+    "PostToolUse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "additional_context": { "type": "string" }
+      }
+    },
+    "PreCompact": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "user_message": { "type": "string" }
+      }
+    },
+    "Stop": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "followup_message": { "type": "string" }
+      }
+    }
+  }
+}

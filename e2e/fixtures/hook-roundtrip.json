@@ -161,5 +161,34 @@
       "sessionId": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
       "cwd": "/tmp/project"
     }
+  },
+  "cursor": {
+    "event": "PreToolUse",
+    "payload": {
+      "hook_event_name": "preToolUse",
+      "conversation_id": "dddddddd-dddd-dddd-dddd-dddddddddddd",
+      "cwd": "/tmp/project",
+      "workspace_roots": ["/tmp/project"],
+      "tool_name": "Shell",
+      "tool_input": {
+        "command": "echo gp3-fixture-probe"
+      },
+      "tool_use_id": "call_cursor_probe_01"
+    }
+  },
+  "antigravity": {
+    "event": "PreToolUse",
+    "payload": {
+      "hookEventName": "PreToolUse",
+      "conversationId": "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+      "cwd": "/tmp/project",
+      "toolCall": {
+        "id": "call_agy_probe_01",
+        "name": "run_command",
+        "args": {
+          "CommandLine": "echo gp3-fixture-probe"
+        }
+      }
+    }
   }
 }

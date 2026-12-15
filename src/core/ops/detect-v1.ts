@@ -394,6 +394,28 @@ export function detectV1(agent: AgentId, home: string, scope: V1Scope = {}): V1F
     case "pi": scanPi(scope.piAgentDir !== undefined && scope.piAgentDir !== "" ? scope.piAgentDir : join(agentHome, PI_AGENT_DIR), agentHome, out); break; // D-WIN-PIDIR-1: empty is unset
     case "opencode": scanOpencode(agentHome, scope.opencodeCacheDir ?? opencodeCacheDirOf({}, home), out); break;
     case "zcode": scanZcode(agentHome, out); break;
+    case "cursor": {
+      const hooksFile = join(agentHome, HOOKS_JSON_FILE);
+      const doc = readJson(hooksFile);
+      for (const c of isObj(doc) ? flatCommands(doc[HOOKS_KEY], [HOOKS_KEY]) : []) {
+        if (isV1Hook(c.command)) out.push(finding(hooksFile, c.path, V1_REASON.hook));
+      }
+      dataDir(join(agentHome, V1_DATA_DIR_NAME), V1_REASON.dataDir, out);
+      break;
+    }
+    case "antigravity": {
+      const hooksFile = join(agentHome, HOOKS_JSON_FILE);
+      for (const c of nestedCommands(readJson(hooksFile))) {
+        if (isV1Hook(c.command)) out.push(finding(hooksFile, c.path, V1_REASON.hook));
+      }
+      const pluginManifest = join(agentHome, "plugins", SERVER_KEY, "plugin.json");
+      const pdoc = readJson(pluginManifest);
+      if (isObj(pdoc) && typeof pdoc.version === "string" && Number.parseInt(pdoc.version, 10) < PI_CURRENT_MAJOR) {
+        out.push(finding(pluginManifest, "", V1_REASON.hook));
+      }
+      dataDir(join(home, ".gemini", V1_DATA_DIR_NAME), V1_REASON.dataDirShared, out);
+      break;
+    }
   }
   scanAll(home, scope.tmp ?? tmpdir(), out);
   return out;

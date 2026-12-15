@@ -74,7 +74,8 @@ const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\
 // non-ctx MCP result reaches the replace path. PreToolUse keeps the narrow matcher (no extra hook spawn).
 export function buildMatcher(row: AdapterRow, event?: string): string {
   const names = Object.values(row.nativeTools).flat();
-  const alts = [...names, escapeRegExp(row.toolNamePrefix) + OWN_TOOL_GLOB];
+  const hookPrefix = row.id === "cursor" ? "MCP:" : row.id === "antigravity" ? ".*" : escapeRegExp(row.toolNamePrefix);
+  const alts = [...names, hookPrefix + OWN_TOOL_GLOB];
   if (event === "PostToolUse" && hasReplace(row)) alts.push(MCP_ANY_GLOB);
   return `^(${alts.join("|")})$`;
 }
@@ -134,6 +135,27 @@ function zcodeShape(row: AdapterRow): JsonObject {
   return { hooks: { enabled: true, events: byEvent } };
 }
 
+function cursorShape(row: AdapterRow): JsonObject {
+  const hooks: JsonObject = {};
+  for (const [canonical, native] of events(row)) {
+    const item: JsonObject = { ...command(row), timeout: seconds(row) };
+    if (isToolEvent(canonical)) item.matcher = buildMatcher(row, canonical);
+    hooks[native] = [item];
+  }
+  return { version: 1, hooks };
+}
+
+function antigravityShape(row: AdapterRow): JsonObject {
+  const byEvent: JsonObject = {};
+  for (const [canonical, native] of events(row)) {
+    const item: JsonObject = { ...command(row), timeout: seconds(row) };
+    byEvent[native] = isToolEvent(canonical)
+      ? [{ matcher: buildMatcher(row, canonical), hooks: [item] }]
+      : [item];
+  }
+  return { [SERVER_KEY]: byEvent };
+}
+
 // impl/10 §1.5: one host hook shape per spawn agent; pi/opencode are in-process (no file). DEVIATIONS D-M3-A7-2.
 const HOOK_SHAPES: Readonly<Record<AgentId, ((row: AdapterRow) => JsonObject) | null>> = {
   "claude-code": (row) => withFailure(row, nestedShape(row, seconds(row), true)),
@@ -144,6 +166,8 @@ const HOOK_SHAPES: Readonly<Record<AgentId, ((row: AdapterRow) => JsonObject) | 
   vscode: (row) => flatShape(row, "timeout"),
   kiro: kiroShape,
   zcode: zcodeShape,
+  cursor: cursorShape,
+  antigravity: antigravityShape,
   pi: null,
   opencode: null,
   omp: null, // ADR-0026: in-process like pi

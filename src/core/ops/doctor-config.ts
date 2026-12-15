@@ -54,8 +54,9 @@ function readParsed(agent: AgentId, file: string): { value: unknown; text: strin
 export function composeMatcher(row: AdapterRow, event?: string): string {
   let prefix = "";
   for (const ch of row.toolNamePrefix) prefix += REGEX_SPECIAL_CHARS.includes(ch) ? REGEX_ESCAPE + ch : ch;
+  const hookPrefix = row.id === "cursor" ? "MCP:" : row.id === "antigravity" ? MATCHER_ANY : prefix;
   const names = Object.values(row.nativeTools).flat();
-  const alts = [...names, prefix + OWN_TOOL_PREFIX + MATCHER_ANY];
+  const alts = [...names, hookPrefix + OWN_TOOL_PREFIX + MATCHER_ANY];
   if (event === POST_TOOL_USE && hasReplace(row)) alts.push(MCP_ANY_MATCH); // D-M2-MCP-1
   return MATCHER_OPEN + alts.join(MATCHER_ALT) + MATCHER_CLOSE;
 }
@@ -107,7 +108,7 @@ function ownHooks(block: unknown, shape: string, timeoutKey: string, native: str
   const entries = isObject(block) ? list(block[native]) : [];
   for (const e of entries) {
     if (!isObject(e)) continue;
-    if (shape === "nested" || shape === "zcode") { // zcode: matcher groups (D-HF-ZCODE-SHAPE-1)
+    if (shape === "nested" || shape === "zcode" || (shape === "antigravity" && Array.isArray(e[HOOK_GROUP_HOOKS_FIELD]))) { // zcode/antigravity: matcher groups on tool events
       for (const h of list(e[HOOK_GROUP_HOOKS_FIELD])) {
         if (isObject(h) && isOwnCommand(h[HOOK_COMMAND_FIELD], agent)) {
           out.push({ command: h[HOOK_COMMAND_FIELD] as string, matcher: e[HOOK_MATCHER_FIELD], timeout: h[timeoutKey] });

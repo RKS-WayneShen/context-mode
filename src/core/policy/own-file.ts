@@ -18,7 +18,8 @@ export function ownDirsOf(agent: AgentId, env: NodeJS.ProcessEnv): string[] {
   const shared = join(home, ...SHARED_SKILLS_DIR);
   const own = agent === "claude-code" ? [claudeDirOf(env, home)]
     : agent === "codex" ? [codexDirOf(env, home)]
-    : agent === "gemini" ? [geminiDirOf(env, home)]
+    : agent === "gemini" || agent === "antigravity" ? [geminiDirOf(env, home)]
+    : agent === "cursor" ? [join(home, ...AGENT_HOME_DIR.cursor), join(home, ".grok")]
     : agent === "copilot-cli" ? [copilotDirOf(env, home)]
     : agent === "kiro" ? [kiroDirOf(env, home)]
     : agent === "opencode" ? [opencodeDirOf(env, home)]
